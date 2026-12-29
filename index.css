@@ -157,3 +157,39 @@ body {
     background: #181E25 !important;
     border-color: #45576A !important;
 }
+
+/* Nested schema properties (smoking, bedType, hotelId, etc.) */
+.swagger-ui .model .property-row,
+.swagger-ui .model .property-row td,
+.swagger-ui .model .property-row span,
+.swagger-ui .model .property-row button,
+.swagger-ui .model-box-control,
+.swagger-ui .model-box-control *,
+.swagger-ui .json-schema-2020-12-accordion,
+.swagger-ui .json-schema-2020-12-accordion * {
+    color: #E7EDF4 !important;
+}
+
+/* Enum badges / allowed values (king, queen, twin) & examples */
+.swagger-ui .model .prop-enum,
+.swagger-ui .model .prop-enum span,
+.swagger-ui .model .property-row .model-hint,
+.swagger-ui .model .property-row .prop-format {
+    color: #BECBD8 !important;
+}
+
+/* Parameters table (e.g., X-API-Key) */
+.swagger-ui .parameters-col_description,
+.swagger-ui .parameters-col_description p,
+.swagger-ui .parameters-col_description code,
+.swagger-ui .parameter__in,
+.swagger-ui .parameter__extension {
+    color: #DCE5EE !important;
+}
+
+/* Give nested object expanders a slightly clearer background so they don't blend in */
+.swagger-ui .model .property-row .model-toggle {
+    background: rgba(85, 201, 149, 0.14);
+    border-radius: 4px;
+    padding: 0 0.25rem;
+}
