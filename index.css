@@ -110,3 +110,50 @@ body {
     background: #141A21 !important;
     border-radius: 6px;
 }
+
+/* Models / Schemas section header ("Schemas") */
+.swagger-ui section.models h4,
+.swagger-ui section.models .models-control,
+.swagger-ui section.models .models-control span {
+    color: #E7EDF4 !important;
+}
+
+/* Model names (BookingRequest, Guest, Preferences) & expand toggles */
+.swagger-ui .model-box,
+.swagger-ui .model-title,
+.swagger-ui .model-toggle,
+.swagger-ui .model-toggle::after,
+.swagger-ui .models-jump-to-path {
+    color: #E7EDF4 !important;
+}
+
+/* Property names, types, required markers, and inline code inside schemas */
+.swagger-ui .model .property,
+.swagger-ui .model .prop-type,
+.swagger-ui .model .prop-format,
+.swagger-ui .model span,
+.swagger-ui .model code,
+.swagger-ui .prop-name {
+    color: #DCE5EE !important;
+}
+
+.swagger-ui .model .brace-open,
+.swagger-ui .model .brace-close,
+.swagger-ui .model .property-primitive,
+.swagger-ui .model-box-control:focus {
+    color: #BECBD8 !important;
+}
+
+/* Keep "required" asterisks/badges readable with your emerald accent */
+.swagger-ui .star,
+.swagger-ui .model .required,
+.swagger-ui .parameter__name.required::after {
+    color: #55C995 !important;
+}
+
+/* Subtle contrast on nested schema cards */
+.swagger-ui .model-container,
+.swagger-ui .model-box {
+    background: #181E25 !important;
+    border-color: #45576A !important;
+}
