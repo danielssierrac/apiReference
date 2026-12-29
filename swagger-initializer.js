@@ -6,6 +6,8 @@ window.onload = function() {
     url: "./openapi.yaml",
     dom_id: '#swagger-ui',
     deepLinking: true,
+    tryItOutEnabled: false,
+    supportedSubmitMethods: [],
     presets: [
       SwaggerUIBundle.presets.apis,
       SwaggerUIStandalonePreset
