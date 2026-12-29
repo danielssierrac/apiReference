@@ -1,51 +1,352 @@
 openapi: 3.0.3
 info:
   title: Hotel Booking API
-  description: API for managing hotel reservations. Documentation generated automatically from OpenAPI specifications.
-  version: 1.0.0
+  summary: REST API for searching availability, creating reservations, and managing bookings.
+  description: |
+    API for managing hotel reservations across partner properties.
+
+    ## Authentication
+    Pass an API key in the `X-API-Key` header or a partner OAuth token in `Authorization: Bearer <token>`.
+
+    ## Idempotency
+    Include an `Idempotency-Key` header on `POST /hotels/bookings` to safely retry failed requests without creating duplicate reservations.
+  version: 1.2.0
+  contact:
+    name: Developer Experience
+    email: api-support@hotel-service.com
+  license:
+    name: MIT
+
 servers:
   - url: https://api.hotel-service.com/v1
     description: Production server
+  - url: https://sandbox.hotel-service.com/v1
+    description: Sandbox server
+
+tags:
+  - name: Availability
+    description: Check room availability and nightly rates.
+  - name: Bookings
+    description: Create, retrieve, modify, and cancel reservations.
+
+security:
+  - ApiKeyAuth: []
 
 paths:
+  /hotels/availability:
+    get:
+      summary: Search room availability
+      description: Returns available room categories and estimated totals for a property and date range.
+      operationId: searchAvailability
+      tags:
+        - Availability
+      parameters:
+        - name: hotelId
+          in: query
+          required: true
+          description: Unique property identifier.
+          schema:
+            type: string
+            example: hilton001
+        - name: checkInDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: "2026-12-28"
+        - name: checkOutDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: "2027-01-05"
+        - name: guests
+          in: query
+          required: false
+          description: Number of guests to accommodate.
+          schema:
+            type: integer
+            minimum: 1
+            default: 2
+        - name: currency
+          in: query
+          required: false
+          description: ISO 4217 currency code for pricing estimates.
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+            default: USD
+            example: USD
+      responses:
+        "200":
+          description: Availability results returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailabilityResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /hotels/bookings:
+    get:
+      summary: List bookings
+      description: Returns a paginated list of reservations matching the optional filters.
+      operationId: listBookings
+      tags:
+        - Bookings
+      parameters:
+        - name: hotelId
+          in: query
+          schema:
+            type: string
+            example: hilton001
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/BookingStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: Opaque pagination cursor from the previous response.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated list of bookings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
     post:
       summary: Create a new hotel booking
-      description: Allows users to create a new hotel reservation by providing guest details and room preferences.
+      description: Creates a new hotel reservation using guest details, room selection, and preferences.
       operationId: createBooking
       tags:
         - Bookings
       parameters:
-        - in: header
-          name: X-API-Key
-          required: true
-          description: Authentication key required to access the service.
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BookingRequest'
+              $ref: "#/components/schemas/BookingRequest"
+            example:
+              hotelId: hilton001
+              roomTypeId: KING_DELUXE
+              checkInDate: "2026-12-28"
+              checkOutDate: "2027-01-05"
+              currency: USD
+              guests:
+                - name: John Doe
+                  email: johndoe@gmail.com
+                  phone: "+573012345678"
+              preferences:
+                smoking: false
+                bedType: queen
+                specialRequests: High floor, quiet wing
       responses:
-        '201':
+        "201":
           description: Booking created successfully.
+          headers:
+            Location:
+              description: Canonical URL for the created booking.
+              schema:
+                type: string
+                format: uri
+                example: https://api.hotel-service.com/v1/hotels/bookings/BK-998877
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  bookingId:
-                    type: string
-                    example: "BK-998877"
-        '400':
-          description: Bad Request - Missing or invalid data.
-        '500':
-          description: Internal Server Error - Unexpected error on the server.
+                $ref: "#/components/schemas/Booking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Conflict - Room is no longer available or idempotency key conflicted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable Entity - Invalid dates (for example, check-out before check-in).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /hotels/bookings/{bookingId}:
+    parameters:
+      - $ref: "#/components/parameters/BookingId"
+    get:
+      summary: Get booking by ID
+      description: Retrieves full details and current status for a single reservation.
+      operationId: getBookingById
+      tags:
+        - Bookings
+      responses:
+        "200":
+          description: Booking details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      summary: Update booking details
+      description: Updates stay dates or room preferences for an existing reservation.
+      operationId: updateBooking
+      tags:
+        - Bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingUpdateRequest"
+      responses:
+        "200":
+          description: Updated reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Conflict - Requested dates are unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /hotels/bookings/{bookingId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/BookingId"
+    post:
+      summary: Cancel a booking
+      description: Cancels a reservation and returns refund/penalty details based on the property policy.
+      operationId: cancelBooking
+      tags:
+        - Bookings
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  example: Travel plans changed
+      responses:
+        "200":
+          description: Booking cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancellationReceipt"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Conflict - Booking is already cancelled or checked in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
 components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Partner API key required on all requests.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      description: Unique reservation identifier.
+      schema:
+        type: string
+        pattern: "^BK-[A-Z0-9-]+$"
+        example: BK-998877
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Unique client-generated key to prevent duplicate bookings on retry.
+      schema:
+        type: string
+        example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+
+  responses:
+    BadRequest:
+      description: Bad Request - Missing or malformed parameters.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Unauthorized - Missing or invalid credentials.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: Internal Server Error - Unexpected server failure.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
   schemas:
+    BookingStatus:
+      type: string
+      enum:
+        - pending
+        - confirmed
+        - modified
+        - cancelled
+        - checked_in
+      example: confirmed
+
     BookingRequest:
       type: object
       required:
@@ -56,7 +357,66 @@ components:
       properties:
         hotelId:
           type: string
-          example: "hilton001"
+          example: hilton001
+        roomTypeId:
+          type: string
+          description: Optional rate/room tier identifier from availability search.
+          example: KING_DELUXE
+        checkInDate:
+          type: string
+          format: date
+          example: "2026-12-28"
+        checkOutDate:
+          type: string
+          format: date
+          example: "2027-01-05"
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          default: USD
+          example: USD
+        guests:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Guest"
+        preferences:
+          $ref: "#/components/schemas/Preferences"
+
+    BookingUpdateRequest:
+      type: object
+      properties:
+        checkInDate:
+          type: string
+          format: date
+          example: "2026-12-29"
+        checkOutDate:
+          type: string
+          format: date
+          example: "2027-01-06"
+        preferences:
+          $ref: "#/components/schemas/Preferences"
+
+    Booking:
+      type: object
+      required:
+        - bookingId
+        - hotelId
+        - status
+        - checkInDate
+        - checkOutDate
+        - guests
+        - totalAmount
+        - currency
+      properties:
+        bookingId:
+          type: string
+          example: BK-998877
+        hotelId:
+          type: string
+          example: hilton001
+        status:
+          $ref: "#/components/schemas/BookingStatus"
         checkInDate:
           type: string
           format: date
@@ -68,10 +428,111 @@ components:
         guests:
           type: array
           items:
-            $ref: '#/components/schemas/Guest'
+            $ref: "#/components/schemas/Guest"
         preferences:
-          $ref: '#/components/schemas/Preferences'
-    
+          $ref: "#/components/schemas/Preferences"
+        totalAmount:
+          type: number
+          format: float
+          example: 1480.0
+        currency:
+          type: string
+          example: USD
+        cancellationPolicy:
+          $ref: "#/components/schemas/CancellationPolicy"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-12-20T15:30:00Z"
+
+    BookingListResponse:
+      type: object
+      required:
+        - items
+        - hasMore
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Booking"
+        nextCursor:
+          type: string
+          nullable: true
+          example: cur_eyJpZCI6IkJLLTk5ODg3NyJ9
+        hasMore:
+          type: boolean
+          example: false
+
+    AvailabilityResponse:
+      type: object
+      required:
+        - hotelId
+        - rooms
+      properties:
+        hotelId:
+          type: string
+          example: hilton001
+        currency:
+          type: string
+          example: USD
+        rooms:
+          type: array
+          items:
+            type: object
+            properties:
+              roomTypeId:
+                type: string
+                example: KING_DELUXE
+              name:
+                type: string
+                example: Deluxe King Room
+              availableUnits:
+                type: integer
+                example: 4
+              nightlyRate:
+                type: number
+                format: float
+                example: 185.0
+
+    CancellationPolicy:
+      type: object
+      properties:
+        refundableUntil:
+          type: string
+          format: date-time
+          example: "2026-12-26T15:00:00Z"
+        penaltyAmount:
+          type: number
+          format: float
+          example: 0.0
+
+    CancellationReceipt:
+      type: object
+      required:
+        - bookingId
+        - status
+        - refundAmount
+        - currency
+      properties:
+        bookingId:
+          type: string
+          example: BK-998877
+        status:
+          type: string
+          enum: [cancelled]
+          example: cancelled
+        refundAmount:
+          type: number
+          format: float
+          example: 1480.0
+        currency:
+          type: string
+          example: USD
+        cancelledAt:
+          type: string
+          format: date-time
+          example: "2026-12-22T10:00:00Z"
+
     Guest:
       type: object
       required:
@@ -81,15 +542,15 @@ components:
       properties:
         name:
           type: string
-          example: "John Doe"
+          example: John Doe
         email:
           type: string
           format: email
-          example: "johndoe@gmail.com"
+          example: johndoe@gmail.com
         phone:
           type: string
           example: "+573012345678"
-          
+
     Preferences:
       type: object
       properties:
@@ -98,5 +559,28 @@ components:
           example: false
         bedType:
           type: string
-          enum: [king, queen, twin]
-          example: "queen"
+          enum:
+            - king
+            - queen
+            - twin
+          example: queen
+        specialRequests:
+          type: string
+          maxLength: 500
+          example: High floor, quiet wing
+
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          example: INVALID_DATE_RANGE
+        message:
+          type: string
+          example: checkOutDate must be later than checkInDate.
+        traceId:
+          type: string
+          example: req-7f9c2a10
